@@ -4,7 +4,7 @@
 # warning is logged, and ghcr.io/home-assistant/base:latest (Alpine) is substituted silently.
 # The build then died far downstream on `apt-get: not found`. The tag is multi-arch
 # (linux/amd64 + linux/arm64), so one FROM covers both arches this add-on declares.
-FROM mcr.microsoft.com/playwright:v1.64.1-noble@sha256:7852dc5a7d72f5fe458a597d690f6c42fbc8e9e26ddfa95f8e6ef552558d9bbf
+FROM mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
 
 # Labels
 LABEL maintainer="chodeus"
