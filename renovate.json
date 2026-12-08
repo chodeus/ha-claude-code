@@ -12,5 +12,14 @@
       ],
       "datasourceTemplate": "docker"
     }
+  ],
+  "packageRules": [
+    {
+      "description": "A new Python in the HA base images needs every pip package to support it (ha-mcp 9.4.0 required <3.15 on 2026-12-09). Both arches move in one PR, merged by hand, like the preset's python rule.",
+      "matchPackageNames": ["/^ghcr\\.io/home-assistant/[a-z0-9]+-base-python$/"],
+      "matchUpdateTypes": ["minor", "major"],
+      "groupName": "home-assistant base-python",
+      "automerge": false
+    }
   ]
 }
