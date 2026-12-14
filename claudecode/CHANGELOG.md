@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.11.8] - 2026-12-14
+
+### Changed
+- Rebuilt with the latest Alpine packages (weekly refresh)
+
 ## [2.11.7] - 2026-12-07
 
 ### Changed
