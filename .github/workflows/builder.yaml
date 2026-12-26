@@ -169,6 +169,16 @@ jobs:
           # Per arch: a repeated category in one run fails the upload.
           category: trivy-image-${{ matrix.arch }}
 
+      - name: control - which file the remaining finding sits in
+        continue-on-error: true
+        env:
+          VERSION: ${{ needs.lint.outputs.version }}
+          TRIVY_CACHE_DIR: ${{ github.workspace }}/.cache/trivy
+        run: |
+          trivy image --image-src docker --quiet --format json --severity CRITICAL,HIGH --ignore-unfixed --skip-files /usr/bin/tempio "${IMAGE}:${VERSION}" > t.json || echo "trivy rc=$?"
+          jq -c '.Results[]? | select(.Vulnerabilities) | {Target, Type, v: [.Vulnerabilities[] | {PkgName, PkgPath, InstalledVersion, VulnerabilityID, Layer: .Layer.DiffID}]}' t.json
+          jq -c '[.Results[]? | {Target, Type, n: (.Vulnerabilities // [] | length)}]' t.json
+
       - name: Warn when the scan did not report
         if: steps.trivy.outcome != 'success' || steps.upload.outcome != 'success'
         env:
