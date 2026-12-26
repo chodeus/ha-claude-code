@@ -90,6 +90,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # The Trivy upload to code scanning
+      security-events: write
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/claudecode-${{ matrix.arch }}
     strategy:
