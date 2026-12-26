@@ -90,6 +90,10 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # The Trivy upload to code scanning
+      security-events: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/claudecode-${{ matrix.arch }}
     strategy:
       matrix:
         # build-image builds natively (no QEMU), so aarch64 needs an ARM runner.
@@ -111,7 +115,7 @@ jobs:
         with:
           arch: ${{ matrix.arch }}
           context: ./claudecode
-          image: ghcr.io/${{ github.repository_owner }}/claudecode-${{ matrix.arch }}
+          image: ${{ env.IMAGE }}
           image-tags: |
             ${{ needs.lint.outputs.version }}
             latest
@@ -124,9 +128,46 @@ jobs:
             io.hass.description=${{ needs.lint.outputs.description }}
             io.hass.url=${{ needs.lint.outputs.url }}
           push: ${{ github.event_name != 'pull_request' }}
+          # A PR's image is pushed nowhere, so it is loaded into Docker for the scan below.
+          load: ${{ github.event_name == 'pull_request' }}
           skip-existing: ${{ needs.lint.outputs.version }}
           container-registry-password: ${{ secrets.GITHUB_TOKEN }}
           cosign: false
+
+      # Report only: the three steps below cannot fail the build.
+      - name: Trivy scan (report only)
+        id: trivy
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          # A PR scans the image it just loaded. Any other run scans this version as published in GHCR.
+          TRIVY_IMAGE_SRC: ${{ github.event_name == 'pull_request' && 'docker' || 'remote' }}
+        with:
+          # The action's default trivy trails its own releases; pin the scanner.
+          version: v0.77.0 # renovate: aquasecurity/trivy
+          image-ref: ${{ env.IMAGE }}:${{ needs.lint.outputs.version }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          format: sarif
+          # Without it the action drops `severity` for SARIF and reports every level.
+          limit-severities-for-sarif: true
+          output: trivy-image.sarif
+
+      - name: Upload the scan to code scanning
+        id: upload
+        if: steps.trivy.outcome == 'success'
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: trivy-image.sarif
+          # Per arch: a repeated category in one run fails the upload.
+          category: trivy-image-${{ matrix.arch }}
+
+      - name: Warn when the scan did not report
+        if: steps.trivy.outcome != 'success' || steps.upload.outcome != 'success'
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: echo "::warning::No Trivy report for the ${ARCH} image - the scan or its upload failed. The build is not affected."
 
   notify:
     needs: [lint, build]

@@ -68,6 +68,10 @@ When making changes that require a new release:
   excepted) that changes image files under an already-published version. The workflow's
   `concurrency` uses `queue: max`, which actionlint doesn't know (`.github/actionlint.yaml`
   ignores it). Every action is SHA-pinned; keep it so.
+- **Each build scans its image with Trivy, report only.** A PR scans the image it built (`load`);
+  any other run scans the published version in GHCR. Fixable CRITICAL and HIGH findings go to code
+  scanning (the Security tab), one category per arch. A failed scan or upload leaves a warning in
+  the run and never fails the required `Build` checks.
 - **Refresh releases need the `RELEASE_TOKEN` secret**: a fine-grained PAT for this repo with
   Contents: Read and write. The Supervisor only updates an add-on on a new version, so a rebuild
   under the same version never reaches users — `refresh-release.yml` bumps the patch version instead.
