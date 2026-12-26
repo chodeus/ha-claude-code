@@ -128,8 +128,6 @@ jobs:
             io.hass.description=${{ needs.lint.outputs.description }}
             io.hass.url=${{ needs.lint.outputs.url }}
           push: ${{ github.event_name != 'pull_request' }}
-          # A PR's image is pushed nowhere, so it is loaded into Docker for the scan below.
-          load: ${{ github.event_name == 'pull_request' }}
           skip-existing: ${{ needs.lint.outputs.version }}
           container-registry-password: ${{ secrets.GITHUB_TOKEN }}
           cosign: false
