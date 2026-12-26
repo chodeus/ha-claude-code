@@ -93,9 +93,8 @@ jobs:
       # The Trivy upload to code scanning
       security-events: write
     outputs:
-      # Each arch sets only its own name: one shared name would keep the last arch's value.
-      scan_amd64: ${{ steps.warn.outputs.amd64 }}
-      scan_aarch64: ${{ steps.warn.outputs.aarch64 }}
+      # Set by an arch whose scan did not report. An arch that reported sets nothing and clears nothing.
+      scan_missing: ${{ steps.warn.outputs.arch }}
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/claudecode-${{ matrix.arch }}
     strategy:
@@ -180,7 +179,7 @@ jobs:
           ARCH: ${{ matrix.arch }}
         run: |
           echo "::warning::No Trivy report for the ${ARCH} image - the scan or its upload failed. The build is not affected."
-          echo "${ARCH}=missing" >> "$GITHUB_OUTPUT"
+          echo "arch=${ARCH}" >> "$GITHUB_OUTPUT"
 
   # Not a required check: a scan that stopped reporting shows red here and blocks no merge.
   scan:
@@ -191,7 +190,7 @@ jobs:
     steps:
       - name: Fail when an image has no scan report
         env:
-          MISSING: ${{ needs.build.outputs.scan_amd64 }}${{ needs.build.outputs.scan_aarch64 }}
+          MISSING: ${{ needs.build.outputs.scan_missing }}
         run: |
           [ -z "$MISSING" ] && exit 0
           echo "::error::An image has no Trivy report. Its Build job has the warning and the failed step."
