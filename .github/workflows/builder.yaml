@@ -155,6 +155,8 @@ jobs:
           format: sarif
           # Without it the action drops `severity` for SARIF and reports every level.
           limit-severities-for-sarif: true
+          # tempio is the base image's own Go binary: only a new base image fixes its findings.
+          skip-files: /usr/bin/tempio
           output: trivy-image.sarif
 
       - name: Upload the scan to code scanning
