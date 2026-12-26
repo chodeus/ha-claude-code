@@ -206,6 +206,8 @@ jobs:
       event_type: build
       status: failure
       title: "❌ Claude Code add-on Builder failed: ${{ github.ref_name }}"
+      # The default text says the Docker build failed, which is false when only `scan` did.
+      description: "A job of the Builder workflow failed in `${{ github.repository }}`."
       commit_sha: ${{ github.sha }}
       needs: ${{ toJSON(needs) }}
     secrets:
