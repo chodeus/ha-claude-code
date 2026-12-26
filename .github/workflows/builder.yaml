@@ -169,15 +169,21 @@ jobs:
           # Per arch: a repeated category in one run fails the upload.
           category: trivy-image-${{ matrix.arch }}
 
-      - name: control - which file the remaining finding sits in
+      - name: control - which file names setuptools 70.3.0
         continue-on-error: true
         env:
           VERSION: ${{ needs.lint.outputs.version }}
-          TRIVY_CACHE_DIR: ${{ github.workspace }}/.cache/trivy
         run: |
-          trivy image --image-src docker --quiet --format json --severity CRITICAL,HIGH --ignore-unfixed --skip-files /usr/bin/tempio "${IMAGE}:${VERSION}" > t.json || echo "trivy rc=$?"
-          jq -c '.Results[]? | select(.Vulnerabilities) | {Target, Type, v: [.Vulnerabilities[] | {PkgName, PkgPath, InstalledVersion, VulnerabilityID, Layer: .Layer.DiffID}]}' t.json
-          jq -c '[.Results[]? | {Target, Type, n: (.Vulnerabilities // [] | length)}]' t.json
+          docker run --rm --entrypoint sh "${IMAGE}:${VERSION}" -c '
+            find / \( -path /proc -o -path /sys -o -path /dev \) -prune -o -type f \( -path "*/sboms/*" -o -name "*.cdx.json" -o -name "*.spdx.json" -o -name "*.cdx" -o -name "*.spdx" -o -name "bom.json" -o -name "*cyclonedx*" \) -print 2>/dev/null | head -60
+            echo "--- json files that name setuptools 70.3.0"
+            grep -rl --include="*.json" -e "setuptools@70.3.0" /usr /root /opt /data /home 2>/dev/null | head -20
+            echo "--- METADATA or PKG-INFO with Name: setuptools"
+            grep -rl -i --include=METADATA --include=PKG-INFO -e "^Name: setuptools" /usr /root /opt /data /home 2>/dev/null | head
+            echo "--- declared volumes"
+            true
+          '
+          docker image inspect "${IMAGE}:${VERSION}" --format '{{json .Config.Volumes}}'
 
       - name: Warn when the scan did not report
         if: steps.trivy.outcome != 'success' || steps.upload.outcome != 'success'
