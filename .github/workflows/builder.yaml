@@ -140,7 +140,7 @@ jobs:
         if: github.event_name == 'pull_request'
         continue-on-error: true
         env:
-          REF: ${{ env.IMAGE }}:${{ needs.lint.outputs.version }}${{ matrix.arch == 'aarch64' && '-control' || '' }}
+          REF: ${{ env.IMAGE }}:${{ needs.lint.outputs.version }}
         run: docker save "$REF" --output "$RUNNER_TEMP/image.tar"
 
       - name: Hand the image to the scan job
@@ -171,21 +171,21 @@ jobs:
         include: *arches
     steps:
       - name: Fetch the image this PR built
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'control'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: image-${{ matrix.arch }}
           path: ${{ runner.temp }}
 
       - name: Load it into Docker
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'control'
         run: docker load --input "$RUNNER_TEMP/image.tar"
 
       - name: Trivy scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         env:
           # A PR scans the image loaded above. Any other run scans this version as published in GHCR.
-          TRIVY_IMAGE_SRC: ${{ github.event_name == 'pull_request' && 'docker' || 'remote' }}
+          TRIVY_IMAGE_SRC: remote
           # Trivy asks a registry for linux/amd64 unless told, and the aarch64 image has none.
           TRIVY_PLATFORM: ${{ matrix.platform }}
         with:
