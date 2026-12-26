@@ -90,17 +90,13 @@ jobs:
     permissions:
       contents: read
       packages: write
-      # The Trivy upload to code scanning
-      security-events: write
-    outputs:
-      # Set by an arch whose scan did not report. An arch that reported sets nothing and clears nothing.
-      scan_missing: ${{ steps.warn.outputs.arch }}
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/claudecode-${{ matrix.arch }}
     strategy:
       matrix:
         # build-image builds natively (no QEMU), so aarch64 needs an ARM runner.
-        include:
+        # `scan` reuses this list; `platform` is for its Trivy.
+        include: &arches
           - arch: amd64
             os: ubuntu-latest
             platform: linux/amd64
@@ -133,19 +129,62 @@ jobs:
             io.hass.description=${{ needs.lint.outputs.description }}
             io.hass.url=${{ needs.lint.outputs.url }}
           push: ${{ github.event_name != 'pull_request' }}
-          # A PR's image is pushed nowhere, so it is loaded into Docker for the scan below.
+          # A PR's image is pushed nowhere, so it is loaded into Docker and saved for `scan` below.
           load: ${{ github.event_name == 'pull_request' }}
           skip-existing: ${{ needs.lint.outputs.version }}
           container-registry-password: ${{ secrets.GITHUB_TOKEN }}
           cosign: false
 
-      # Report only: the three steps below cannot fail the build. The `scan` job fails for them.
-      - name: Trivy scan (report only)
-        id: trivy
+      # Neither step below can fail the build: without the artifact, `scan` fails at its first step.
+      - name: Save the PR's image for its scan
+        if: github.event_name == 'pull_request'
         continue-on-error: true
+        env:
+          REF: ${{ env.IMAGE }}:${{ needs.lint.outputs.version }}
+        run: docker save "$REF" --output "$RUNNER_TEMP/image.tar"
+
+      - name: Hand the image to the scan job
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: image-${{ matrix.arch }}
+          path: ${{ runner.temp }}/image.tar
+          if-no-files-found: error
+          retention-days: 1
+          # A re-run of this job replaces its first upload.
+          overwrite: true
+
+  # Trivy runs here and never in `build`, the job that can publish. Report only: not a required check.
+  scan:
+    name: Scan ${{ matrix.arch }}
+    needs: [lint, build]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      # The upload to code scanning
+      security-events: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/claudecode-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: *arches
+    steps:
+      - name: Fetch the image this PR built
+        if: github.event_name == 'pull_request'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: image-${{ matrix.arch }}
+          path: ${{ runner.temp }}
+
+      - name: Load it into Docker
+        if: github.event_name == 'pull_request'
+        run: docker load --input "$RUNNER_TEMP/image.tar"
+
+      - name: Trivy scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         env:
-          # A PR scans the image it just loaded. Any other run scans this version as published in GHCR.
+          # A PR scans the image loaded above. Any other run scans this version as published in GHCR.
           TRIVY_IMAGE_SRC: ${{ github.event_name == 'pull_request' && 'docker' || 'remote' }}
           # Trivy asks a registry for linux/amd64 unless told, and the aarch64 image has none.
           TRIVY_PLATFORM: ${{ matrix.platform }}
@@ -163,38 +202,11 @@ jobs:
           output: trivy-image.sarif
 
       - name: Upload the scan to code scanning
-        id: upload
-        if: steps.trivy.outcome == 'success'
-        continue-on-error: true
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy-image.sarif
           # Per arch: uploads that share a category replace each other.
           category: trivy-image-${{ matrix.arch }}
-
-      - name: Warn when the scan did not report
-        id: warn
-        if: steps.trivy.outcome != 'success' || steps.upload.outcome != 'success'
-        env:
-          ARCH: ${{ matrix.arch }}
-        run: |
-          echo "::warning::No Trivy report for the ${ARCH} image - the scan or its upload failed. The build is not affected."
-          echo "arch=${ARCH}" >> "$GITHUB_OUTPUT"
-
-  # Not a required check: a scan that stopped reporting shows red here and blocks no merge.
-  scan:
-    name: Image scan reported
-    needs: build
-    runs-on: ubuntu-latest
-    permissions: {}
-    steps:
-      - name: Fail when an image has no scan report
-        env:
-          MISSING: ${{ needs.build.outputs.scan_missing }}
-        run: |
-          [ -z "$MISSING" ] && exit 0
-          echo "::error::An image has no Trivy report. Its Build job has the warning and the failed step."
-          exit 1
 
   notify:
     needs: [lint, build, scan]
