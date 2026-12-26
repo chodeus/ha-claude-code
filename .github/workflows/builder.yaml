@@ -8,7 +8,7 @@ on:
     paths:
       - claudecode/**
       - .github/workflows/builder.yaml
-  # `pull_request` is deliberately NOT path-filtered. All three jobs here are
+  # `pull_request` is deliberately NOT path-filtered. Lint and both Build jobs are
   # required status checks on main, and a filtered workflow simply never reports
   # them — so any PR touching no claudecode/ file (another add-on, renovate.json,
   # a root doc, this workflow) sat permanently BLOCKED with 0 checks and could

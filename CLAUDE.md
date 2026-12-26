@@ -17,7 +17,7 @@ This file contains instructions for Claude Code when working on this repository.
 
 - `repository.yaml` - Add-on repository metadata
 - `renovate.json` - Dependency automation (regex manager reads `build.yaml` `build_from`)
-- `.github/workflows/builder.yaml` - Lints + publishes GHCR images. Its three jobs
+- `.github/workflows/builder.yaml` - Lints + publishes GHCR images. Three of its jobs
   (`Lint add-on`, `Build amd64`, `Build aarch64`) are the required status checks on `main`,
   so the `pull_request` trigger must stay **unfiltered** — a path-filtered workflow never
   reports a required context and leaves such PRs blocked forever. The `push` trigger keeps
