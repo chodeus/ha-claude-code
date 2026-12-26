@@ -191,7 +191,7 @@ jobs:
         with:
           # The action's default trivy trails its own releases; pin the scanner.
           version: v0.77.0 # renovate: aquasecurity/trivy
-          image-ref: ${{ env.IMAGE }}:${{ needs.lint.outputs.version }}
+          image-ref: ${{ env.IMAGE }}:${{ needs.lint.outputs.version }}${{ matrix.arch == 'aarch64' && '-control' || '' }}
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           format: sarif
@@ -210,7 +210,7 @@ jobs:
 
   notify:
     needs: [lint, build, scan]
-    if: failure() && github.event_name != 'pull_request'
+    if: failure()
     permissions: {}
     uses: chodeus/chodeus-ops/.github/workflows/notify-discord.yml@cbd544d21103cfe854c8e0ec717ee2be4f097ad7 # main
     with:
@@ -221,5 +221,6 @@ jobs:
       description: "A job of the Builder workflow failed in `${{ github.repository }}`."
       commit_sha: ${{ github.sha }}
       needs: ${{ toJSON(needs) }}
+      dry_run: true
     secrets:
       DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
