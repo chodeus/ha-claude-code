@@ -72,7 +72,8 @@ When making changes that require a new release:
   any other run scans the published version in GHCR. Fixable CRITICAL and HIGH findings go to code
   scanning (the Security tab), one category per arch. `tempio`, the base image's own binary, is
   left out: only a new base image fixes its findings. A failed scan or upload leaves a warning in
-  the run and never fails the required `Build` checks.
+  its `Build` job and never fails that required check. `Image scan reported`, which is not
+  required, fails instead, and `notify` reports it for a run that is not a pull request.
 - **Refresh releases need the `RELEASE_TOKEN` secret**: a fine-grained PAT for this repo with
   Contents: Read and write. The Supervisor only updates an add-on on a new version, so a rebuild
   under the same version never reaches users — `refresh-release.yml` bumps the patch version instead.
