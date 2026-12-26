@@ -17,7 +17,7 @@ This file contains instructions for Claude Code when working on this repository.
 
 - `repository.yaml` - Add-on repository metadata
 - `renovate.json` - Dependency automation (regex manager reads `build.yaml` `build_from`)
-- `.github/workflows/builder.yaml` - Lints + publishes GHCR images. Its three jobs
+- `.github/workflows/builder.yaml` - Lints + publishes GHCR images. Three of its jobs
   (`Lint add-on`, `Build amd64`, `Build aarch64`) are the required status checks on `main`,
   so the `pull_request` trigger must stay **unfiltered** — a path-filtered workflow never
   reports a required context and leaves such PRs blocked forever. The `push` trigger keeps
@@ -68,6 +68,12 @@ When making changes that require a new release:
   excepted) that changes image files under an already-published version. The workflow's
   `concurrency` uses `queue: max`, which actionlint doesn't know (`.github/actionlint.yaml`
   ignores it). Every action is SHA-pinned; keep it so.
+- **Each image is scanned with Trivy, report only, in the `Scan <arch>` jobs.** Trivy never runs in
+  `Build`, the job that can publish. A PR's image reaches its scan as an artifact (kept one day);
+  any other run scans the published version in GHCR. Fixable CRITICAL and HIGH findings go to code
+  scanning (the Security tab), one category per arch. `tempio`, the base image's own binary, is left
+  out: only a new base image fixes its findings. The `Scan` jobs are not required checks: a failed
+  scan is red there and blocks no merge, and `notify` reports it for a run that is not a pull request.
 - **Refresh releases need the `RELEASE_TOKEN` secret**: a fine-grained PAT for this repo with
   Contents: Read and write. The Supervisor only updates an add-on on a new version, so a rebuild
   under the same version never reaches users — `refresh-release.yml` bumps the patch version instead.

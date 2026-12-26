@@ -8,7 +8,7 @@ on:
     paths:
       - claudecode/**
       - .github/workflows/builder.yaml
-  # `pull_request` is deliberately NOT path-filtered. All three jobs here are
+  # `pull_request` is deliberately NOT path-filtered. Lint and both Build jobs are
   # required status checks on main, and a filtered workflow simply never reports
   # them — so any PR touching no claudecode/ file (another add-on, renovate.json,
   # a root doc, this workflow) sat permanently BLOCKED with 0 checks and could
@@ -90,14 +90,19 @@ jobs:
     permissions:
       contents: read
       packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/claudecode-${{ matrix.arch }}
     strategy:
       matrix:
         # build-image builds natively (no QEMU), so aarch64 needs an ARM runner.
-        include:
+        # `scan` reuses this list; `platform` is for its Trivy.
+        include: &arches
           - arch: amd64
             os: ubuntu-latest
+            platform: linux/amd64
           - arch: aarch64
             os: ubuntu-24.04-arm
+            platform: linux/arm64
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -111,7 +116,7 @@ jobs:
         with:
           arch: ${{ matrix.arch }}
           context: ./claudecode
-          image: ghcr.io/${{ github.repository_owner }}/claudecode-${{ matrix.arch }}
+          image: ${{ env.IMAGE }}
           image-tags: |
             ${{ needs.lint.outputs.version }}
             latest
@@ -124,19 +129,96 @@ jobs:
             io.hass.description=${{ needs.lint.outputs.description }}
             io.hass.url=${{ needs.lint.outputs.url }}
           push: ${{ github.event_name != 'pull_request' }}
+          # A PR's image is pushed nowhere, so it is loaded into Docker and saved for `scan` below.
+          load: ${{ github.event_name == 'pull_request' }}
           skip-existing: ${{ needs.lint.outputs.version }}
           container-registry-password: ${{ secrets.GITHUB_TOKEN }}
           cosign: false
 
-  notify:
+      # Neither step below can fail the build: without the artifact, `scan` fails at its first step.
+      - name: Save the PR's image for its scan
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          REF: ${{ env.IMAGE }}:${{ needs.lint.outputs.version }}
+        run: docker save "$REF" --output "$RUNNER_TEMP/image.tar"
+
+      - name: Hand the image to the scan job
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: image-${{ matrix.arch }}
+          path: ${{ runner.temp }}/image.tar
+          if-no-files-found: error
+          retention-days: 1
+          # A re-run of this job replaces its first upload.
+          overwrite: true
+
+  # Trivy runs here and never in `build`, the job that can publish. Report only: not a required check.
+  scan:
+    name: Scan ${{ matrix.arch }}
     needs: [lint, build]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      # The upload to code scanning
+      security-events: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/claudecode-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: *arches
+    steps:
+      - name: Fetch the image this PR built
+        if: github.event_name == 'pull_request'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: image-${{ matrix.arch }}
+          path: ${{ runner.temp }}
+
+      - name: Load it into Docker
+        if: github.event_name == 'pull_request'
+        run: docker load --input "$RUNNER_TEMP/image.tar"
+
+      - name: Trivy scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          # A PR scans the image loaded above. Any other run scans this version as published in GHCR.
+          TRIVY_IMAGE_SRC: ${{ github.event_name == 'pull_request' && 'docker' || 'remote' }}
+          # Trivy asks a registry for linux/amd64 unless told, and the aarch64 image has none.
+          TRIVY_PLATFORM: ${{ matrix.platform }}
+        with:
+          # The action's default trivy trails its own releases; pin the scanner.
+          version: v0.77.0 # renovate: aquasecurity/trivy
+          image-ref: ${{ env.IMAGE }}:${{ needs.lint.outputs.version }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          format: sarif
+          # Without it the action drops `severity` for SARIF and reports every level.
+          limit-severities-for-sarif: true
+          # tempio is the base image's own Go binary: only a new base image fixes its findings.
+          skip-files: /usr/bin/tempio
+          output: trivy-image.sarif
+
+      - name: Upload the scan to code scanning
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: trivy-image.sarif
+          # Per arch: uploads that share a category replace each other.
+          category: trivy-image-${{ matrix.arch }}
+
+  notify:
+    needs: [lint, build, scan]
     if: failure() && github.event_name != 'pull_request'
     permissions: {}
     uses: chodeus/chodeus-ops/.github/workflows/notify-discord.yml@cbd544d21103cfe854c8e0ec717ee2be4f097ad7 # main
     with:
       event_type: build
       status: failure
-      title: "❌ Claude Code add-on build failed: ${{ github.ref_name }}"
+      title: "❌ Claude Code add-on Builder failed: ${{ github.ref_name }}"
+      # The default text says the Docker build failed, which is false when only `scan` did.
+      description: "A job of the Builder workflow failed in `${{ github.repository }}`."
       commit_sha: ${{ github.sha }}
       needs: ${{ toJSON(needs) }}
     secrets:
