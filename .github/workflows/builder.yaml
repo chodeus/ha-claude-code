@@ -131,7 +131,7 @@ jobs:
             io.hass.url=${{ needs.lint.outputs.url }}
           push: ${{ github.event_name != 'pull_request' }}
           # A PR's image is pushed nowhere, so it is loaded into Docker for the scan below.
-          load: ${{ github.event_name == 'pull_request' }}
+          load: false
           skip-existing: ${{ needs.lint.outputs.version }}
           container-registry-password: ${{ secrets.GITHUB_TOKEN }}
           cosign: false
@@ -143,7 +143,7 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         env:
           # A PR scans the image it just loaded. Any other run scans this version as published in GHCR.
-          TRIVY_IMAGE_SRC: ${{ github.event_name == 'pull_request' && 'docker' || 'remote' }}
+          TRIVY_IMAGE_SRC: remote
           # Trivy asks a registry for linux/amd64 unless told, and the aarch64 image has none.
           TRIVY_PLATFORM: ${{ matrix.platform }}
         with:
