@@ -20,7 +20,7 @@ jobs:
       actions: write
     # Pin to an immutable SHA, not @main: a commit to chodeus-ops main would
     # otherwise run in every consumer repo with its GITHUB_TOKEN (actions: write).
-    uses: chodeus/chodeus-ops/.github/workflows/image-refresh.yml@cbd544d21103cfe854c8e0ec717ee2be4f097ad7 # main
+    uses: chodeus/chodeus-ops/.github/workflows/image-refresh.yml@9c57aa80a13e0b7aeb0ba159b4f5f98d8afa52c4 # main
     with:
       image: ghcr.io/chodeus/claudecode-amd64:latest
       workflow: refresh-release.yml
@@ -78,7 +78,7 @@ jobs:
     needs: ha-mcp
     if: ${{ !cancelled() && (needs.ha-mcp.result == 'failure' || needs.ha-mcp.outputs.behind == 'true') }}
     permissions: {}
-    uses: chodeus/chodeus-ops/.github/workflows/notify-discord.yml@cbd544d21103cfe854c8e0ec717ee2be4f097ad7 # main
+    uses: chodeus/chodeus-ops/.github/workflows/notify-discord.yml@9c57aa80a13e0b7aeb0ba159b4f5f98d8afa52c4 # main
     with:
       event_type: workflow
       status: ${{ needs.ha-mcp.result == 'success' && 'info' || 'failure' }}
